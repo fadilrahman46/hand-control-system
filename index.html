@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Playable browser hand tracking target game built with MediaPipe HandLandmarker and HTML5 Canvas, alongside the Python OpenCV notebook edition.">
+  <title>Hand Tracking Target Game</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to game court</a>
+
+  <header class="site-header">
+    <div class="shell header-inner">
+      <div class="brand-block">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <a class="brand-name" href="#stage-section">Hand Tracking Target Game</a>
+        <span class="draft-tag" title="Built using honest default dials without an external brand style guide">Draft without direction</span>
+      </div>
+
+      <nav class="site-nav" aria-label="Page sections">
+        <a class="nav-link" href="#stage-section">Game Court</a>
+        <a class="nav-link" href="#how-to-play">Rules &amp; Controls</a>
+        <a class="nav-link" href="#python-edition">Python Notebook</a>
+        <button type="button" id="shortcuts-btn" class="btn btn-quiet" aria-haspopup="dialog" aria-controls="shortcuts-dialog">
+          Keyboard Shortcuts
+        </button>
+        <button type="button" id="theme-toggle" class="btn btn-quiet" aria-pressed="false">
+          Switch to Dark Theme
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="shell">
+    <section id="stage-section" class="intro-bar" aria-labelledby="page-title">
+      <div class="intro-copy">
+        <h1 id="page-title">Hand Tracking Target Game</h1>
+        <p class="subtitle">
+          Move your index fingertip onto the green target ring to score points. Camera frames are processed locally in your browser with MediaPipe HandLandmarker and are never uploaded.
+        </p>
+      </div>
+    </section>
+
+    <section class="workspace" aria-label="Live game court and controls">
+      <div class="court-column">
+        <div class="court-frame">
+          <span class="corner-tick tick-tl" aria-hidden="true"></span>
+          <span class="corner-tick tick-tr" aria-hidden="true"></span>
+          <span class="corner-tick tick-bl" aria-hidden="true"></span>
+          <span class="corner-tick tick-br" aria-hidden="true"></span>
+
+          <video id="webcam-video" class="sr-video" width="640" height="480" autoplay playsinline muted></video>
+          <canvas
+            id="game-canvas"
+            width="640"
+            height="480"
+            tabindex="0"
+            role="application"
+            aria-label="Hand tracking target court. Focus here in Practice Mode to move the fingertip marker with arrow keys."
+          ></canvas>
+
+          <div id="stage-overlay" class="stage-overlay" data-state="idle">
+            <div class="overlay-card">
+              <p id="overlay-state-label" class="state-heading">Ready to start</p>
+              <p id="overlay-message" class="overlay-text">
+                Start your webcam to track your index fingertip in real time, or use Practice Mode to play with your keyboard arrow keys, mouse, or touch screen when no camera is connected.
+              </p>
+              <div class="overlay-actions">
+                <button type="button" id="overlay-camera-btn" class="btn btn-primary">
+                  Enable Camera &amp; Play
+                </button>
+                <button type="button" id="overlay-practice-btn" class="btn btn-secondary">
+                  Practice With Keyboard or Pointer
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="status-banner" class="status-banner" role="status" aria-live="polite">
+          <span class="status-label">Status:</span>
+          <span id="status-text">Idle. Choose camera tracking or keyboard/pointer practice to begin.</span>
+        </div>
+      </div>
+
+      <aside class="instrument-rail" aria-label="Scoreboard and session settings">
+        <div class="panel readout-panel">
+          <span class="corner-tick tick-tl" aria-hidden="true"></span>
+          <span class="corner-tick tick-tr" aria-hidden="true"></span>
+          <h2 class="panel-title">Session Readout</h2>
+
+          <dl class="metrics-grid">
+            <div class="metric-box">
+              <dt>Score</dt>
+              <dd id="score-value" class="metric-number">0</dd>
+            </div>
+            <div class="metric-box">
+              <dt>Best This Session</dt>
+              <dd id="best-value" class="metric-number">0</dd>
+            </div>
+            <div class="metric-box">
+              <dt>Timer</dt>
+              <dd id="timer-value" class="metric-number">Free</dd>
+            </div>
+            <div class="metric-box">
+              <dt>Input Source</dt>
+              <dd id="source-value" class="metric-text">Standby</dd>
+            </div>
+          </dl>
+
+          <p class="coord-readout">
+            Fingertip coordinates: <span id="coords-value">Not detected</span>
+          </p>
+        </div>
+
+        <div class="panel controls-panel">
+          <h2 class="panel-title">Session Controls</h2>
+
+          <div class="button-stack">
+            <button type="button" id="start-btn" class="btn btn-primary">
+              Enable Camera &amp; Play
+            </button>
+            <button type="button" id="practice-btn" class="btn btn-secondary">
+              Practice With Keyboard or Pointer
+            </button>
+            <div class="button-row">
+              <button type="button" id="pause-btn" class="btn btn-secondary" disabled>
+                Pause Game
+              </button>
+              <button type="button" id="reset-btn" class="btn btn-secondary">
+                Reset Score
+              </button>
+            </div>
+            <button type="button" id="stop-btn" class="btn btn-quiet" disabled>
+              Stop Session
+            </button>
+          </div>
+
+          <form id="settings-form" class="settings-form">
+            <div class="field-group">
+              <label for="mode-select">Round format</label>
+              <select id="mode-select" name="mode">
+                <option value="free" selected>Free play (no time limit)</option>
+                <option value="timed">60-second timed round</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="radius-select">Target ring size</label>
+              <select id="radius-select" name="radius">
+                <option value="35">Large ring (35 px radius)</option>
+                <option value="25" selected>Standard ring (25 px radius, Python default)</option>
+                <option value="18">Precision ring (18 px radius)</option>
+              </select>
+            </div>
+          </form>
+        </div>
+      </aside>
+    </section>
+
+    <section id="how-to-play" class="info-section" aria-labelledby="rules-heading">
+      <h2 id="rules-heading">Rules &amp; Controls</h2>
+      <div class="info-grid">
+        <article class="panel info-block">
+          <h3>Webcam hand tracking</h3>
+          <p>
+            Allow camera access when your browser asks. Hold one or two hands in view of the lens. MediaPipe tracks 21 landmarks per hand and places a green tracking ring on landmark 8 (your index fingertip). Bring your index fingertip ring onto the target ring to score a hit and spawn the next target.
+          </p>
+        </article>
+        <article class="panel info-block">
+          <h3>Keyboard, mouse, and touch fallback</h3>
+          <p>
+            If your device has no webcam or camera access is turned off, select <strong>Practice With Keyboard or Pointer</strong>. Move your pointer or finger across the court, or tab onto the game canvas and press the arrow keys (hold Shift for larger steps) to steer the fingertip marker onto targets.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section id="python-edition" class="info-section" aria-labelledby="python-heading">
+      <h2 id="python-heading">Python &amp; OpenCV Desktop Edition</h2>
+      <div class="panel python-panel">
+        <p>
+          This browser game mirrors the desktop implementation in <code>Game Hand Tracking.ipynb</code>, which uses Python 3.13, OpenCV (<code>cv2</code>), and the MediaPipe Tasks <code>HandLandmarker</code> API with the same <code>hand_landmarker.task</code> model bundle stored in this repository.
+        </p>
+        <p class="repo-links">
+          Repository source:
+          <a href="https://github.com/fadilrahman46/hand-control-system">github.com/fadilrahman46/hand-control-system</a>
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <p>Hand Control System: Browser &amp; Python MediaPipe Hand Tracking.</p>
+      <nav aria-label="Footer navigation" class="footer-links">
+        <a href="#stage-section">Back to Court</a>
+        <a href="https://github.com/fadilrahman46/hand-control-system">GitHub Repository</a>
+      </nav>
+    </div>
+  </footer>
+
+  <dialog id="shortcuts-dialog" class="shortcuts-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-inner">
+      <div class="dialog-header">
+        <h2 id="dialog-title">Keyboard Shortcuts</h2>
+        <button type="button" id="close-dialog-btn" class="btn btn-quiet">Close</button>
+      </div>
+      <p>Focus the game court or use these keys during an active Practice or Camera session:</p>
+      <dl class="shortcut-list">
+        <div class="shortcut-row">
+          <dt><kbd>Arrow Keys</kbd></dt>
+          <dd>Move fingertip marker in Practice Mode (14 px per press)</dd>
+        </div>
+        <div class="shortcut-row">
+          <dt><kbd>Shift</kbd> + <kbd>Arrow Keys</kbd></dt>
+          <dd>Fast fingertip step in Practice Mode (32 px per press)</dd>
+        </div>
+        <div class="shortcut-row">
+          <dt><kbd>P</kbd></dt>
+          <dd>Pause or resume the active game loop</dd>
+        </div>
+        <div class="shortcut-row">
+          <dt><kbd>R</kbd></dt>
+          <dd>Reset current score and move target</dd>
+        </div>
+        <div class="shortcut-row">
+          <dt><kbd>Esc</kbd></dt>
+          <dd>Close this dialog</dd>
+        </div>
+      </dl>
+    </div>
+  </dialog>
+
+  <script type="module" src="./game.js"></script>
+</body>
+</html>
